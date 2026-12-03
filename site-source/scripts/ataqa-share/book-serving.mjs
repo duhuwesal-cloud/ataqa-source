@@ -1,10 +1,9 @@
 // يُعيد تقديم ملف الكتاب الكبير من أجزاء ثابتة، ويخدم نطاقات قارئ PDF.
-export function bookWorker(fileSize, chunkSize) {
-  return `const size = ${fileSize};
+export function bookWorker(files, chunkSize) {
+  return `const files = ${JSON.stringify(files)};
 const chunkSize = ${chunkSize};
-const pdfPath = '/books/files/tafsir.pdf';
 
-function getRange(value) {
+function getRange(value, size) {
   if (!value) return [0, size - 1];
   const match = /^bytes=(\\d*)-(\\d*)$/.exec(value);
   if (!match || (!match[1] && !match[2])) return null;
@@ -27,12 +26,13 @@ async function* sliceStream(body, from, to) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== pdfPath) return env.ASSETS.fetch(request);
+    if (!Object.hasOwn(files, url.pathname)) return env.ASSETS.fetch(request);
+    const { size, directory } = files[url.pathname];
     if (!['GET', 'HEAD'].includes(request.method)) {
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
     const rangeHeader = request.headers.get('Range');
-    const range = getRange(rangeHeader);
+    const range = getRange(rangeHeader, size);
     if (!range) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
     const [start, end] = range;
     const first = Math.floor(start / chunkSize), last = Math.floor(end / chunkSize);
@@ -50,7 +50,7 @@ export default {
       const base = index * chunkSize;
       const from = Math.max(start - base, 0);
       const to = Math.min(end - base, chunkSize - 1, size - base - 1);
-      const path = new URL('/books/files/_tafsir/' + index + '.bin', url.origin);
+      const path = new URL(directory + '/' + index + '.bin', url.origin);
       const partial = from !== 0 || to !== Math.min(chunkSize, size - base) - 1;
       const asset = await env.ASSETS.fetch(new Request(path, {
         headers: partial ? { Range: 'bytes=' + from + '-' + to } : {},

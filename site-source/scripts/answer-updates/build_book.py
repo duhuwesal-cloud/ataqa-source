@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Cm, Pt
+from docx.shared import Pt
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from PIL import ImageFont, features
@@ -123,17 +123,17 @@ def book_layout():
     doc = Document()
     doc.core_properties.title = "أجوبة الأمير العالم"
     section = doc.sections[0]
-    section.page_width, section.page_height = Cm(21), Cm(29.7)
-    section.left_margin = section.right_margin = Cm(2)
-    section.top_margin, section.bottom_margin = Cm(2.5), Cm(1.8)
-    section.header_distance, section.footer_distance = Cm(0.75), Cm(0.75)
+    section.page_width, section.page_height = Pt(612), Pt(792)
+    section.left_margin = section.right_margin = Pt(67)
+    section.top_margin, section.bottom_margin = Pt(74), Pt(45)
+    section.header_distance, section.footer_distance = Pt(25), Pt(27)
     section.different_first_page_header_footer = True
 
     justify = WD_ALIGN_PARAGRAPH.JUSTIFY
     center = WD_ALIGN_PARAGRAPH.CENTER
     right = WD_ALIGN_PARAGRAPH.RIGHT
-    format_style(doc.styles["Normal"], 13, alignment=justify, line_spacing=1.65)
-    format_style(doc.styles["Heading 1"], 19, alignment=center, bold=True, after=5)
+    format_style(doc.styles["Normal"], 13, alignment=justify, line_spacing=1.18, after=0)
+    format_style(doc.styles["Heading 1"], 16, alignment=center, bold=True, after=5)
     format_style(doc.styles["Heading 2"], 17, alignment=right, bold=True, after=6)
     for name, size, alignment, bold, spacing, after in (
         ("Index Entry", 11.5, right, False, 1.13, 3),
@@ -146,12 +146,12 @@ def book_layout():
 
     title = doc.add_paragraph()
     title.alignment = center
-    title.paragraph_format.space_before = Pt(215)
-    style_run(title.add_run("أجوبة الأمير العالم"), 64, bold=True, color="273B30")
+    title.paragraph_format.space_before = Pt(192)
+    style_run(title.add_run("أجوبة الأمير العالم"), 74, bold=True, color="273B30")
     subtitle = doc.add_paragraph()
     subtitle.alignment = center
-    style_run(subtitle.add_run("عطاء بن خليل أبو الرشتة"), 42, bold=True, color="273B30")
-    style_run(subtitle.add_run(" حفظه الله"), 25, color="58634F")
+    style_run(subtitle.add_run("عطاء بن خليل أبو الرشتة"), 42, bold=False, color="273B30")
+    style_run(subtitle.add_run(" حفظه الله"), 30, color="58634F")
     doc.add_page_break()
 
     heading = doc.add_paragraph("فهرس الأجوبة", style="Heading 1")
@@ -159,10 +159,10 @@ def book_layout():
     header = section.header.paragraphs[0]
     header.alignment = center
     header.paragraph_format.line_spacing = 1
-    style_run(header.add_run("أجوبة الأمير العالم"), 22, bold=True, color="344638")
+    style_run(header.add_run("أجوبة الأمير العالم"), 26, bold=True, color="344638")
     header.add_run().add_break()
-    style_run(header.add_run("عطاء بن خليل أبو الرشتة"), 17, color="344638")
-    style_run(header.add_run(" حفظه الله"), 15, color="58634F")
+    style_run(header.add_run("عطاء بن خليل أبو الرشتة"), 21, color="344638")
+    style_run(header.add_run(" حفظه الله"), 16, color="58634F")
     footer = section.footer.paragraphs[0]
     footer.alignment = center
     field = element("fldSimple", instr="PAGE")

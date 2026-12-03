@@ -72,10 +72,6 @@ jobs:
           install -Dm644 -t "$font_dir" scripts/answer-updates/Tajawal-Regular.ttf scripts/answer-updates/Tajawal-Bold.ttf
           fc-cache -f "$font_dir"
           python scripts/answer-updates/build_book.py --data data/answers.json --output assets/Ajwibat-Al-Amir.pdf
-          if [[ $(wc -c < assets/Ajwibat-Al-Amir.pdf) -gt 26214400 ]]; then
-            echo '::error::ملف الأجوبة يتجاوز حد حجم الملف الفردي في Cloudflare Pages.'
-            exit 1
-          fi
           npm run build
           npm run verify
       - name: حفظ تحديث الأجوبة والكتاب معًا

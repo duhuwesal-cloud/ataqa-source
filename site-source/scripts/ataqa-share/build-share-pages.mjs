@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRelatedAnswers } from './related-answers.mjs';
@@ -550,27 +550,47 @@ home = replaceOnce(home, '    render();\n    warmSearchText();',
 await mkdir(out, { recursive: true });
 const pdfFiles = resolve(bookFiles ?? join(assets, 'book-pdfs'));
 const chunkSize = 16 * 1024 * 1024;
+const pagesAssetLimit = 25 * 1024 * 1024;
 const filesDir = join(out, 'books', 'files');
-await mkdir(join(filesDir, '_tafsir'), { recursive: true });
+const chunkedPdfs = {};
+
+// تحافظ الأجزاء على رابط التنزيل الأصلي حتى عندما يتجاوز ملف PDF حد Pages.
+async function writePdfChunks(pdf, route, directory) {
+  const targetDirectory = join(out, directory.slice(1));
+  await mkdir(targetDirectory, { recursive: true });
+  for (let offset = 0; offset < pdf.length; offset += chunkSize) {
+    const index = offset / chunkSize;
+    await writeFile(join(targetDirectory, index + '.bin'), pdf.subarray(offset, offset + chunkSize));
+  }
+  chunkedPdfs[route] = { size: pdf.length, directory };
+}
+
 const tafsir = await readFile(join(pdfFiles, 'tafsir.pdf'));
 if (tafsir.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid tafsir PDF');
-for (let i = 0; i * chunkSize < tafsir.length; i++) {
-  await writeFile(join(filesDir, '_tafsir', i + '.bin'), tafsir.subarray(i * chunkSize, (i + 1) * chunkSize));
+await writePdfChunks(tafsir, '/books/files/tafsir.pdf', '/books/files/_tafsir');
+
+const collectedPdf = await readFile(join(dirname(source), 'Ajwibat-Al-Amir.pdf'));
+if (collectedPdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid collected answers PDF');
+if (collectedPdf.length > pagesAssetLimit) {
+  await rm(join(out, 'Ajwibat-Al-Amir.pdf'), { force: true });
+  await writePdfChunks(collectedPdf, '/Ajwibat-Al-Amir.pdf', '/assets/_collected-answers');
+} else {
+  await writeFile(join(out, 'Ajwibat-Al-Amir.pdf'), collectedPdf);
 }
+
 for (const book of books.filter(book => book.theme !== 'tafsir')) {
   const file = await readFile(join(pdfFiles, book.theme + '.pdf'));
   if (file.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid PDF: ' + book.theme);
   await writeFile(join(filesDir, book.theme + '.pdf'), file);
 }
 await Promise.all([
-  writeFile(join(out, '_worker.js'), bookWorker(tafsir.length, chunkSize)),
-  writeFile(join(out, '_routes.json'), JSON.stringify({ version: 1, include: ['/books/files/tafsir.pdf'], exclude: [] })),
+  writeFile(join(out, '_worker.js'), bookWorker(chunkedPdfs, chunkSize)),
+  writeFile(join(out, '_routes.json'), JSON.stringify({ version: 1, include: Object.keys(chunkedPdfs), exclude: [] })),
   writeFile(join(out, 'index.html'), home),
   writeFile(join(out, 'reading-page.css'), style + readerCss),
   writeFile(join(out, 'books.css'), booksCss),
   writeFile(join(out, 'reading-page.js'), readerScript),
   ...['favicon.png', 'share-header.png'].map(name => copyFile(join(assets, name), join(out, name))),
-  copyFile(join(dirname(source), 'Ajwibat-Al-Amir.pdf'), join(out, 'Ajwibat-Al-Amir.pdf')),
 ]);
 
 async function writePage(path, content) {
