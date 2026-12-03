@@ -1,0 +1,42 @@
+name: استيراد مصدر AtaQA المراجع
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: ataqa-import
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: استيراد الإصدار المعتمد إلى مجلد المصدر
+        shell: bash
+        run: |
+          set -euo pipefail
+          # نتأكد من بصمة الإصدار قبل فكّه، ونكتب المصدر في مجلد مستقل.
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          curl --fail --silent --show-error --location --max-time 120 \
+            'https://github.com/duhuwesal-cloud/ataqa-source/releases/download/v1.0.0/AtaQA-source.zip' \
+            -o "$work/AtaQA-source.zip"
+          printf '%s  %s\n' f6d6da3987d23d6d339a0e5261096faa4848390b2ac2fb51c6f1bf99d592452e "$work/AtaQA-source.zip" | sha256sum --check
+          unzip -q "$work/AtaQA-source.zip" -d "$work/unpacked"
+          package=$(find "$work/unpacked" -maxdepth 2 -name package.json -type f)
+          source_dir=$(dirname "$package")
+          test -f "$source_dir/src/index.html"
+          test -f "$source_dir/data/answers.json"
+          test -f "$source_dir/scripts/build.mjs"
+          if [ -d site-source ]; then
+            echo 'مجلد المصدر موجود مسبقًا.'
+            exit 0
+          fi
+          mkdir site-source
+          cp -a "$source_dir"/. site-source/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site-source
+          git commit -m 'Import the reviewed AtaQA source'
+          git push origin HEAD:main
