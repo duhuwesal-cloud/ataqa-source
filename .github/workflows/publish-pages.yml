@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'site-source/**'
+      - '.github/workflows/publish-pages.yml'
   workflow_dispatch:
     inputs:
       publish:
