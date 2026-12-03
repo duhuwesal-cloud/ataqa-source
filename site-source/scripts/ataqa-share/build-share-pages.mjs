@@ -45,6 +45,7 @@ function metadata(title, path) {
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/mobile/icon-192.png">
   <meta name="theme-color" content="#f5efdf">
+  <link rel="preload" href="/mobile/amiri-bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/mobile/install.css">
   <script type="module" src="/mobile/install.js"></script>
   <link rel="canonical" href="${url}">
@@ -70,10 +71,15 @@ const fontLink = raw.match(/<link rel="stylesheet" href="https:\/\/fonts\.google
 if (!fontLink || !Array.isArray(answers) || !answers.length) throw new Error('Invalid archive.');
 const answerHeading = answer => answer.title.replace(prefix, '').trim();
 const downloadableApk = (await readdir(join(project, 'assets'))).includes('AtaQA.apk');
+const actionIcon = paths => `<svg class="mobile-action-icon" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const installIcon = actionIcon('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>');
+const offlineIcon = actionIcon('<path d="M5 21h14a1 1 0 0 0 1-1V7l-5-4H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1Z"/><path d="m8 14 3 3 5-6"/>');
+const androidIcon = actionIcon('<path d="M12 3v12m-4-4 4 4 4-4M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>');
 const mobileOptions = `<div class="mobile-options" data-mobile-options>
-  <button type="button" class="side-button" data-install-web>تثبيت تطبيق الويب</button>
-  <button type="button" class="side-button" data-save-offline>حفظ الأجوبة للقراءة بدون إنترنت</button>
-  ${downloadableApk ? '<a class="side-button" href="/downloads/AtaQA.apk" download>تنزيل تطبيق أندرويد APK</a>' : ''}
+  <button type="button" class="side-button" data-install-web>${installIcon}<span>تثبيت تطبيق الويب</span></button>
+  <button type="button" class="side-button" data-save-offline>${offlineIcon}<span>حفظ الأجوبة للقراءة بدون إنترنت</span></button>
+  ${downloadableApk ? `<a class="side-button" href="/downloads/AtaQA.apk" download>${androidIcon}<span>تنزيل تطبيق أندرويد APK</span></a>` : ''}
   <p class="mobile-status" role="status" data-mobile-status></p>
 </div>`;
 const relatedAnswers = buildRelatedAnswers(answers, answerHeading);
@@ -576,7 +582,8 @@ const mobileSource = join(project, 'src', 'mobile');
 const mobileOut = join(out, 'mobile');
 await mkdir(mobileOut, { recursive: true });
 await Promise.all([
-  ...['install.js', 'install.css', 'icon-192.png', 'icon-512.png'].map(name =>
+  ...['install.js', 'install.css', 'button-hints.js', 'icon-192.png', 'icon-512.png',
+    'amiri-regular.woff2', 'amiri-bold.woff2', 'Amiri-OFL.txt'].map(name =>
     copyFile(join(mobileSource, name), join(mobileOut, name))),
   copyFile(join(mobileSource, 'manifest.webmanifest'), join(out, 'manifest.webmanifest')),
   copyFile(join(mobileSource, 'offline-worker.js'), join(out, 'offline-worker.js')),

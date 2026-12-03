@@ -1,3 +1,5 @@
+import './button-hints.js';
+
 // تعرض الأدوات نفسها في القائمة الجانبية للصفحة الرئيسية وصفحات القراءة.
 const options = document.querySelector('[data-mobile-options]');
 const save = document.querySelector('[data-save-offline]');
@@ -57,7 +59,7 @@ if (location.hostname === 'appassets.androidplatform.net') {
         });
         if (!result.ok) throw new Error('Saving failed');
         message.textContent = 'حُفظت الأجوبة كاملة. يمكنك البحث والقراءة بدون إنترنت.';
-        save.textContent = 'تحديث النسخة المحفوظة';
+        save.querySelector('span').textContent = 'تحديث النسخة المحفوظة';
       } catch {
         message.textContent = 'تعذّر إكمال الحفظ. تحقّق من الاتصال ومساحة التخزين ثم أعد المحاولة.';
       } finally {

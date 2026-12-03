@@ -1,4 +1,16 @@
 @font-face {
+  font-family: 'AtaQA Amiri';
+  src: url('/mobile/amiri-regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'AtaQA Amiri';
+  src: url('/mobile/amiri-bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
   font-family: 'Tajawal';
   src: url('/mobile/tajawal-regular.ttf') format('truetype');
   font-weight: 400;
@@ -30,4 +42,61 @@
   bottom: max(12px, env(safe-area-inset-bottom));
   background: var(--card);
   border-color: var(--accent);
+}
+
+.mobile-options .side-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mobile-options .side-button .mobile-action-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+  color: var(--accent);
+}
+
+.button-hint {
+  position: fixed;
+  inset: auto;
+  left: var(--hint-x, 0);
+  top: var(--hint-y, 0);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(245px, calc(100vw - 16px));
+  margin: 0;
+  z-index: 80;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 3px 10px rgb(16 22 12 / 12%);
+  font: 700 .875rem/1.4 Tajawal, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  pointer-events: none;
+  animation: button-hint-in 160ms ease-out;
+}
+.button-hint[hidden] { display: none; }
+
+button, select, summary, a[href], [role="button"] {
+  -webkit-touch-callout: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-options .side-button, .topbar .icon-button, .reader-foot :is(button, a) {
+    transition: transform 140ms ease, background-color 150ms ease, border-color 150ms ease;
+  }
+  .mobile-options .side-button:active, .topbar .icon-button:active,
+  .reader-foot :is(button, a):active { transform: scale(.97); }
+}
+@keyframes button-hint-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button-hint { animation: none; }
 }

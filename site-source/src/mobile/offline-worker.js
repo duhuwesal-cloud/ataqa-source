@@ -2,7 +2,8 @@
 const ARCHIVE_CACHE = 'ataqa-offline-v1';
 const archivePath = '/';
 const offlineAssets = ['/mobile/install.js', '/mobile/install.css', '/mobile/tajawal-regular.ttf',
-  '/mobile/tajawal-bold.ttf', '/favicon.png'];
+  '/mobile/tajawal-bold.ttf', '/mobile/button-hints.js', '/mobile/amiri-regular.woff2',
+  '/mobile/amiri-bold.woff2', '/favicon.png'];
 const isAnswer = /^\/answer\/(\d+)\/?$/u;
 
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));

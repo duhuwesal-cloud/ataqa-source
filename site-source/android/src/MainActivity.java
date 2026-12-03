@@ -144,6 +144,7 @@ public final class MainActivity extends Activity {
             else if (name.endsWith(".css")) mime = "text/css";
             else if (name.endsWith(".png")) mime = "image/png";
             else if (name.endsWith(".ttf")) mime = "font/ttf";
+            else if (name.endsWith(".woff2")) mime = "font/woff2";
             else return missing();
             return response(mime, getAssets().open("web/" + name));
         } catch (Exception ignored) {
