@@ -1,3 +1,4 @@
+import './answer-actions.js';
 import './button-hints.js';
 
 // تعرض الأدوات نفسها في القائمة الجانبية للصفحة الرئيسية وصفحات القراءة.

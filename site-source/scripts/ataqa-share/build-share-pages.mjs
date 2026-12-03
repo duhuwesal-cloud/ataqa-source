@@ -662,7 +662,7 @@ const mobileSource = join(project, 'src', 'mobile');
 const mobileOut = join(out, 'mobile');
 await mkdir(mobileOut, { recursive: true });
 await Promise.all([
-  ...['install.js', 'install.css', 'button-hints.js', 'icon-192.png', 'icon-512.png',
+  ...['answer-actions.js', 'install.js', 'install.css', 'button-hints.js', 'icon-192.png', 'icon-512.png',
     'amiri-regular.woff2', 'amiri-bold.woff2', 'Amiri-OFL.txt'].map(name =>
     copyFile(join(mobileSource, name), join(mobileOut, name))),
   copyFile(join(mobileSource, 'manifest.webmanifest'), join(out, 'manifest.webmanifest')),
