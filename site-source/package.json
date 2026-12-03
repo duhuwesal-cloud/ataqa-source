@@ -1,0 +1,11 @@
+{
+  "name": "ataqa",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify.mjs",
+    "preview": "npx --yes wrangler@4.170.0 pages dev dist"
+  }
+}
