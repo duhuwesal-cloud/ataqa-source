@@ -58,6 +58,8 @@ public final class MainActivity extends Activity {
     private static final String DATA_START = "<script id=\"dataset\" type=\"application/json\">";
     private static final int SAVE_PDF = 4;
     private static final int MICROPHONE = 5;
+    // تختلف رموز العربية المتاحة باختلاف محرّك التعرّف المثبّت على الهاتف.
+    private static final String[] ARABIC_LANGUAGES = { "ar-JO", "ar-SA", "ar", "ar-EG" };
     private static final int MAX_CATALOG = 32 * 1024 * 1024;
     private static final String POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'; "
             + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; "
@@ -75,6 +77,8 @@ public final class MainActivity extends Activity {
     private int activeSpeech;
     private int pendingSpeech;
     private boolean requestingSpeechPermission;
+    private int preferredArabic;
+    private boolean speechStopping;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -363,6 +367,10 @@ public final class MainActivity extends Activity {
     }
 
     private void startSpeech(int session) {
+        startSpeech(session, preferredArabic, ARABIC_LANGUAGES.length);
+    }
+
+    private void startSpeech(int session, int language, int remaining) {
         releaseSpeech();
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             voiceEvent(session, "error", "service-not-allowed");
@@ -370,23 +378,45 @@ public final class MainActivity extends Activity {
         }
         try {
             // تُستعمل خدمة النظام وتظهر نتائجها المرحلية في حقل البحث المحلي.
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            SpeechRecognizer engine = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer = engine;
             activeSpeech = session;
-            recognizer.setRecognitionListener(new RecognitionListener() {
+            speechStopping = false;
+            engine.setRecognitionListener(new RecognitionListener() {
+                private boolean deliveredText;
+
+                private boolean isCurrent() {
+                    return activeSpeech == session && recognizer == engine;
+                }
+
+                private void publish(Bundle results) {
+                    if (!transcript(session, results)) return;
+                    preferredArabic = language;
+                    deliveredText = true;
+                }
+
                 @Override public void onReadyForSpeech(Bundle params) {
-                    if (activeSpeech == session) voiceEvent(session, "start", "");
+                    if (isCurrent()) voiceEvent(session, "start", "");
                 }
                 @Override public void onPartialResults(Bundle results) {
-                    if (activeSpeech == session) transcript(session, results);
+                    if (isCurrent()) publish(results);
                 }
                 @Override public void onResults(Bundle results) {
-                    if (activeSpeech != session) return;
-                    transcript(session, results);
+                    if (!isCurrent()) return;
+                    publish(results);
                     releaseSpeech();
                     voiceEvent(session, "end", "");
                 }
                 @Override public void onError(int error) {
-                    if (activeSpeech != session) return;
+                    if (!isCurrent()) return;
+                    // نجرب لغة عربية أخرى فقط إذا رفض المحرّك اللغة قبل استخراج أي نص.
+                    boolean rejectedLanguage = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                            || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE;
+                    if (rejectedLanguage && !deliveredText && !speechStopping && remaining > 1) {
+                        voiceEvent(session, "retry", "");
+                        startSpeech(session, (language + 1) % ARABIC_LANGUAGES.length, remaining - 1);
+                        return;
+                    }
                     releaseSpeech();
                     voiceEvent(session, "error", speechError(error));
                 }
@@ -398,23 +428,25 @@ public final class MainActivity extends Activity {
             });
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-JO")
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, ARABIC_LANGUAGES[language])
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-            recognizer.startListening(intent);
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            // يختار محرّك النظام طريقة المعالجة وفق اللغة والاتصال وحزم الصوت المتاحة.
+            engine.startListening(intent);
         } catch (RuntimeException error) {
             releaseSpeech();
             voiceEvent(session, "error", "service-not-allowed");
         }
     }
 
-    private void transcript(int session, Bundle results) {
+    private boolean transcript(int session, Bundle results) {
         ArrayList<String> choices = results == null ? null
                 : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        if (choices == null || choices.isEmpty() || choices.get(0) == null) return;
-        String text = choices.get(0);
+        if (choices == null || choices.isEmpty() || choices.get(0) == null) return false;
+        String text = choices.get(0).trim();
+        if (text.isEmpty()) return false;
         voiceEvent(session, "result", text.substring(0, Math.min(160, text.length())));
+        return true;
     }
 
     private String speechError(int error) {
@@ -471,7 +503,10 @@ public final class MainActivity extends Activity {
                 }
                 if (activeSpeech != session) return;
                 if (discard) releaseSpeech();
-                else recognizer.stopListening();
+                else {
+                    speechStopping = true;
+                    recognizer.stopListening();
+                }
             });
         }
 

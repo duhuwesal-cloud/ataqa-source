@@ -2000,8 +2000,8 @@
             'not-allowed': 'اسمح باستخدام الميكروفون من أذونات تطبيق أجوبة الأمير.',
             'service-not-allowed': 'التعرّف الصوتي غير متاح على هذا الجهاز.',
             'busy': 'خدمة التعرّف الصوتي مشغولة. أعد المحاولة.',
-            'language-not-supported': 'خدمة التعرّف الصوتي في الهاتف لا تدعم العربية.',
-            'language-unavailable': 'تعرّف العربية غير متاح حاليًا على هذا الهاتف.'
+            'language-not-supported': 'لم يقبل محرك التعرّف الصوتي أيًّا من خيارات العربية التي جُرّبت. يمكنك استخدام إملاء لوحة المفاتيح.',
+            'language-unavailable': 'لم تتوفر أيّ من خيارات العربية التي جُرّبت. تحقّق من الاتصال أو استخدم إملاء لوحة المفاتيح.'
           };
           setVoiceStatus(errors[event.error] || voiceErrors[event.error] ||
             'تعذّر التعرّف على الكلام.', true, event.error === 'not-allowed');
@@ -2026,6 +2026,7 @@
 
     window.addEventListener('ataqa:voice', ({ detail }) => {
       if (!androidVoice || !recognition || recognition.id !== detail?.session) return;
+      if (detail.type === 'retry') setVoiceStatus('جارٍ تجربة إعداد عربي آخر…');
       if (detail.type === 'start') recognition.onstart();
       if (detail.type === 'result') recognition.onresult({ results: [[{ transcript: detail.value }]] });
       if (detail.type === 'end') recognition.onend();
