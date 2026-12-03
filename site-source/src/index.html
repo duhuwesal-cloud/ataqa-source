@@ -1035,6 +1035,7 @@
       </button>
     </form>
     <p class="voice-status" id="voice-status" role="status"></p>
+    <button id="voice-settings" class="voice-dictation" type="button" hidden>فتح إعدادات التطبيق</button>
     <button id="voice-dictation" class="voice-dictation" type="button" hidden>إملاء لوحة المفاتيح</button>
     <div class="archive-toolbar">
       <button class="filter-button assistant-toggle" id="ask-mode" type="button" aria-controls="assistant-results" aria-pressed="false">
@@ -1198,6 +1199,7 @@
     const query = byId('query');
     const status = byId('status');
     const voiceStatus = byId('voice-status');
+    const voiceSettings = byId('voice-settings');
     const voiceDictation = byId('voice-dictation');
     const sort = byId('answer-sort');
     const sortField = byId('sort-field');
@@ -1599,7 +1601,8 @@
     async function copyReaderText(answer, content, successMessage, manualMessage) {
       let copied = false;
       try {
-        await navigator.clipboard.writeText(content);
+        if (window.AtaqaAndroid?.copyText) window.AtaqaAndroid.copyText(content);
+        else await navigator.clipboard.writeText(content);
         copied = true;
       } catch {
         if (readingAnswer !== answer) return;
@@ -1799,7 +1802,10 @@
       spoken = false;
       smartIds = undefined;
       setVoiceStatus('');
-      if (voiceDraft) setVoiceDraft(true);
+      if (voiceDraft) {
+        setVoiceDraft(true);
+        return;
+      }
       if (asksArchive) {
         submittedQuestion = '';
         showArchiveResults();
@@ -1814,8 +1820,9 @@
       if (voiceDraft) {
         if (!query.value.trim()) return;
         setVoiceDraft(false);
-        if (!asksArchive) setArchiveMode(true);
+        setVoiceStatus('');
       }
+      cancelVoice();
       query.blur();
       clearTimeout(pendingSearch);
       if (asksArchive) {
@@ -1856,7 +1863,10 @@
 
     // الإملاء يعرض النص أثناء الكلام وينتظر تأكيد الإرسال من المستخدم.
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    voiceButton.hidden = typeof SpeechRecognition !== 'function';
+    const androidVoice = location.hostname === 'appassets.androidplatform.net' &&
+      typeof window.AtaqaAndroid?.startVoice === 'function' ? window.AtaqaAndroid : null;
+    voiceButton.hidden = !androidVoice && typeof SpeechRecognition !== 'function';
+    let speechSequence = 0;
     let recognition;
     let requestingMicrophoneFor;
     let voiceDraft = false;
@@ -1876,13 +1886,14 @@
       'language-unavailable': 'التعرّف الصوتي بالعربية غير متاح حاليًا في هذا المتصفح.'
     };
 
-    function setVoiceStatus(message, showDictation = false) {
+    function setVoiceStatus(message, showDictation = false, showSettings = false) {
       voiceStatus.textContent = message;
       voiceDictation.hidden = !showDictation;
+      voiceSettings.hidden = !showSettings;
     }
+    voiceSettings.addEventListener('click', () => androidVoice?.openAppSettings());
 
     voiceDictation.addEventListener('click', () => {
-      setArchiveMode(true);
       query.focus();
       setVoiceStatus('في لوحة المفاتيح، اضغط أيقونة الميكروفون واحكِ سؤالك، ثم اضغط بحث.');
     });
@@ -1944,14 +1955,25 @@
       else setVoiceStatus(voiceErrors[error] || 'تعذّر التعرّف على الكلام.', true);
     }
 
+    // الويب وخدمة أندرويد يشتركان في دورة حياة المسودة، ولا يُرسل النص تلقائيًا.
     function startVoice(mayRequestMicrophone = true) {
       let session;
       try {
-        session = new SpeechRecognition();
+        if (androidVoice) {
+          const id = ++speechSequence;
+          session = {
+            id,
+            start: () => androidVoice.startVoice(id),
+            stop: () => androidVoice.stopVoice(id, false),
+            abort: () => androidVoice.stopVoice(id, true)
+          };
+        } else {
+          session = new SpeechRecognition();
+          session.lang = 'ar-JO';
+          session.interimResults = true;
+        }
         recognition = session;
         let hasTranscript = false;
-        session.lang = 'ar-JO';
-        session.interimResults = true;
         session.onstart = () => {
           if (session === recognition) setVoiceStatus('عم بسمعك… احكِ سؤالك.');
         };
@@ -1959,19 +1981,31 @@
           if (session !== recognition) return;
           const transcript = Array.from(event.results).map(result => result[0].transcript).join(' ').trim();
           if (!transcript) return;
-          query.value = transcript;
+          query.value = transcript.slice(0, 160);
           setVoiceDraft(true);
           if (!hasTranscript) {
             hasTranscript = true;
             searchRevision++;
             submittedQuestion = '';
             spoken = false;
-            setArchiveMode(true);
-            render();
-            showArchiveResults();
           }
         };
-        session.onerror = event => { void handleVoiceError(session, event.error, mayRequestMicrophone); };
+        session.onerror = event => {
+          if (!androidVoice) {
+            void handleVoiceError(session, event.error, mayRequestMicrophone);
+            return;
+          }
+          if (!finishVoice(session)) return;
+          const errors = {
+            'not-allowed': 'اسمح باستخدام الميكروفون من أذونات تطبيق أجوبة الأمير.',
+            'service-not-allowed': 'التعرّف الصوتي غير متاح على هذا الجهاز.',
+            'busy': 'خدمة التعرّف الصوتي مشغولة. أعد المحاولة.',
+            'language-not-supported': 'خدمة التعرّف الصوتي في الهاتف لا تدعم العربية.',
+            'language-unavailable': 'تعرّف العربية غير متاح حاليًا على هذا الهاتف.'
+          };
+          setVoiceStatus(errors[event.error] || voiceErrors[event.error] ||
+            'تعذّر التعرّف على الكلام.', true, event.error === 'not-allowed');
+        };
         session.onend = () => {
           if (requestingMicrophoneFor === session || !finishVoice(session)) return;
           if (hasTranscript) setVoiceStatus('راجع النص أو عدّله، ثم اضغط سهم الإرسال.');
@@ -1990,6 +2024,14 @@
       }
     }
 
+    window.addEventListener('ataqa:voice', ({ detail }) => {
+      if (!androidVoice || !recognition || recognition.id !== detail?.session) return;
+      if (detail.type === 'start') recognition.onstart();
+      if (detail.type === 'result') recognition.onresult({ results: [[{ transcript: detail.value }]] });
+      if (detail.type === 'end') recognition.onend();
+      if (detail.type === 'error') recognition.onerror({ error: detail.value });
+    });
+
     voiceButton.addEventListener('click', () => {
       if (recognition) {
         if (recognition === requestingMicrophoneFor) {
@@ -2000,6 +2042,7 @@
         }
         return;
       }
+      clearTimeout(pendingSearch);
       setVoiceDraft(true);
       startVoice();
     });
@@ -2644,12 +2687,17 @@
     window.addEventListener('ataqa:back', event => {
       if (reader.open) dismissReader();
       else if (drawer.open) finishDrawerClose();
+      else if (recognition) {
+        cancelVoice();
+        setVoiceStatus('');
+      }
       else if (archiveContent.hidden) resetToHome(event);
       else return;
       event.preventDefault();
     });
     window.addEventListener('pagehide', () => {
       if (drawer.open) finishDrawerClose(false);
+      cancelVoice();
     });
     window.addEventListener('pageshow', event => {
       if (!event.persisted) return;

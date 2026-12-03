@@ -5,8 +5,17 @@ import { fileURLToPath } from 'node:url';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const source = JSON.parse(await read('data/answers.json'));
 const home = await read('dist/index.html');
-const exported = home.match(/<script id="dataset" type="application\/json">([\s\S]*?)<\/script>/);
-assert.deepEqual(JSON.parse(exported[1]), source, 'Published answer data differs from its source.');
+const tag = '<script id="dataset" type="application/json">';
+const start = home.indexOf(tag) + tag.length;
+const end = home.indexOf('</script>', start);
+assert.ok(start >= tag.length && end > start);
+const exported = JSON.parse(home.slice(start, end));
+assert.deepEqual(exported.map(({ displayTitle, relatedIds, ...answer }) => answer), source,
+  'Published answer data differs from its source.');
+const catalog = new Map(exported.map(answer => [answer.id, answer]));
+const android = await read('dist/_android-reading.html');
+assert.ok(android.includes('id="route-find-toggle"'));
+assert.ok(android.includes('id="reading-data" type="application/json">{"androidTemplate":true}'));
 const ids = new Set(source.map(answer => answer.id));
 assert.equal(ids.size, source.length);
 const folders = await readdir(fileURLToPath(new URL('../dist/answer/', import.meta.url)));
@@ -21,6 +30,7 @@ for (const { id } of source) {
   const targets = [...related.matchAll(/href="\/answer\/(\d+)\/"/gu)].map(match => Number(match[1]));
   assert.ok(targets.length <= 3 && new Set(targets).size === targets.length);
   assert.ok(targets.every(target => ids.has(target) && target !== id));
+  assert.deepEqual(catalog.get(id).relatedIds, targets, 'Android and web related links differ.');
 }
 const books = await read('dist/books/index.html');
 for (const name of ['tafsir', 'fiqh', 'economy', 'gulf', 'industry']) {

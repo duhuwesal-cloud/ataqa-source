@@ -179,6 +179,21 @@ const readerCss = `
     .route-content .reader-foot { position: sticky; bottom: 0; z-index: 1; }
     .route-content .reader-hit { scroll-margin-top: calc(var(--header) + env(safe-area-inset-top) + 20px); }
     .route-content .reader-foot [hidden] { display: none; }
+    .reading-route [hidden] { display: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .android-reader .route-content .reader { animation: answer-arrival 220ms ease-out both; }
+      .android-reader .route-search-box:not([hidden]) {
+        animation: search-arrival 170ms ease-out both;
+        transform-origin: top;
+      }
+      .android-reader .reader-hit { animation: passage-focus 480ms ease-out; }
+    }
+    @keyframes answer-arrival { from { opacity: .65; transform: translateY(8px); } }
+    @keyframes search-arrival { from { opacity: 0; transform: translateY(-5px) scaleY(.93); } }
+    @keyframes passage-focus { from { box-shadow: 0 0 0 5px var(--line); } }
+    @media (prefers-reduced-motion: reduce) {
+      .reading-route #archive-drawer[open] { animation: none; }
+    }
     .route-content .bio-page { margin: 0; max-width: none; }
     .reading-route #menu-button, .reading-route #drawer-close { display: inline-grid; }
     .reading-route #archive-drawer {
@@ -240,7 +255,7 @@ function external(value) {
   } catch { return ''; }
 }
 
-function answerPage(item) {
+function answerPage(item, androidTemplate = false) {
   const heading = answerHeading(item) || 'بلا عنوان';
   const original = external(item.url);
   const sourceUrl = original || external(item.appUrl);
@@ -257,6 +272,11 @@ function answerPage(item) {
     .replace('<a id="original"', '<a id="original"' +
       (sourceUrl ? ' href="' + escape(sourceUrl) + '"' : ' hidden'))
     .replace('id="original-label">الرابط الأصلي', 'id="original-label">' + (original ? 'الرابط الأصلي' : 'مصدر التطبيق'));
+  // يملأ أندرويد هذا القالب من فهرس الجهاز، حتى تعمل الأجوبة المضافة بعد تثبيت التطبيق.
+  if (androidTemplate) return page(siteTitle, '/', content +
+    '<p id="missing-reading" role="status" hidden>الجواب غير متاح في النسخة الحالية. <a href="/">العودة إلى الأجوبة</a></p>' +
+    '<section class="related-answers" aria-labelledby="related-heading" hidden><h2 id="related-heading">أجوبة ذات صلة</h2><ul></ul></section>',
+    { androidTemplate: true });
   const links = relatedAnswers.get(item.id).map(related =>
     '<li><a href="/answer/' + related.id + '/">' + escape(answerHeading(related)) + '</a></li>');
   const section = links.length
@@ -314,15 +334,51 @@ drawer.addEventListener('click', event => {
   if (pressedBackdrop && event.target === drawer) closeReadingDrawer();
   pressedBackdrop = false;
 });
+` + part('    function safeLink(', '    let opener;', mainScript) + `
 const readerBody = byId('reader-body');
-if (readerBody) {
-const readingAnswer = JSON.parse(byId('reading-data').textContent);
+const readingAnswer = readerBody && JSON.parse(byId('reading-data').textContent);
+const androidReader = location.hostname === 'appassets.androidplatform.net';
+if (androidReader && readerBody) {
+  const unavailable = !readingAnswer.id;
+  readerBody.closest('article').hidden = unavailable;
+  byId('missing-reading').hidden = !unavailable;
+  if (!unavailable) {
+    root.classList.add('android-reader');
+    document.title = readingAnswer.displayTitle || readingAnswer.title;
+    byId('reader-title').textContent = readingAnswer.title;
+    const date = byId('reader-date');
+    date.textContent = date.dateTime = readingAnswer.date;
+    readerBody.textContent = readingAnswer.body;
+    const source = sourceOf(readingAnswer);
+    const original = byId('original');
+    original.hidden = !source.url;
+    if (source.url) original.href = source.url;
+    byId('original-label').textContent = source.label;
+    const pdfUrl = safeLink(readingAnswer.pdf);
+    const pdf = byId('pdf');
+    if (pdfUrl) {
+      pdf.href = pdfUrl;
+      pdf.hidden = false;
+    }
+    const section = document.querySelector('.related-answers');
+    for (const related of readingAnswer.related || []) {
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = '/answer/' + related.id + '/';
+      link.textContent = related.title;
+      li.append(link);
+      section.querySelector('ul').append(li);
+    }
+    section.hidden = !readingAnswer.related?.length;
+  }
+}
+if (readingAnswer?.id) {
 readingAnswer.body = readerBody.textContent;
 const linkStatus = byId('answer-link-status');
 const linkField = byId('answer-link-field');
 const increaseReaderFont = byId('reader-font-increase');
 const decreaseReaderFont = byId('reader-font-decrease');
-function answerPermalink(answer) { return new URL('/answer/' + answer.id + '/', location.origin).href; }
+function answerPermalink(answer) { return new URL('/answer/' + answer.id + '/', ${JSON.stringify(origin)}).href; }
 ` + part('    function showLinkStatus(', "    list.addEventListener('click'", mainScript)
   + part("    const readerFontStorageKey", "    closeReader.addEventListener('click'", mainScript)
   + part("    const pdfButton =", "    render();\n    warmSearchText();", mainScript)
@@ -419,6 +475,13 @@ byId('route-find-close').addEventListener('click', () => toggleAnswerSearch(fals
 findQuery.addEventListener('input', searchAnswer);
 findPrev.addEventListener('click', () => selectMatch(selected - 1));
 findNext.addEventListener('click', () => selectMatch(selected + 1));
+window.addEventListener('ataqa:back', event => {
+  if (event.defaultPrevented) return;
+  if (!globalBox.hidden) toggleGlobalSearch(false);
+  else if (!findBox.hidden) toggleAnswerSearch(false);
+  else return;
+  event.preventDefault();
+});
 findBox.addEventListener('submit', event => event.preventDefault());
 findBox.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -434,7 +497,7 @@ findBox.addEventListener('keydown', event => {
 
 const homeNavigation = `
     const nativeArchive = location.hostname === 'appassets.androidplatform.net';
-    const localReader = nativeArchive || new URLSearchParams(location.search).has('offline');
+    const localReader = new URLSearchParams(location.search).has('offline') && !nativeArchive;
     const webRoutes = !localReader && (location.protocol === 'https:' || location.protocol === 'http:');
     function readingRoute(entry, match, start, end) {
       const path = '/answer/' + entry.answer.id + '/';
@@ -470,7 +533,7 @@ const homeNavigation = `
     }
     document.addEventListener('click', event => {
       const link = event.target.closest('a[data-reading-route]');
-      if (webRoutes && link) rememberListView();
+      if (webRoutes && link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) rememberListView();
     }, { capture: true });
 `;
 
@@ -528,7 +591,7 @@ home = replaceOnce(home, '</head>', '  ' + metadata(siteTitle, '/') +
   '\n  <style>a.card,a.side-button,a.passage-title,a.reference-title,a.proposal-quote{text-decoration:none}</style>\n</head>');
 home = replaceOnce(home, '    function answerPermalink(answer) {', homeNavigation + '\n    function answerPermalink(answer) {');
 home = home.replace(/^    function answerPermalink\(answer\) \{\n[\s\S]*?^    \}/m,
-  "    function answerPermalink(answer) {\n      return new URL('/answer/' + encodeURIComponent(answer.id) + '/', '" + origin + "').href;\n    }");
+  `    function answerPermalink(answer) {\n      return new URL('/answer/' + encodeURIComponent(answer.id) + '/', ${JSON.stringify(origin)}).href;\n    }`);
 home = replaceOnce(home, "      const card = document.createElement('button');\n      card.type = 'button';",
   "      const card = document.createElement(webRoutes ? 'a' : 'button');\n      if (webRoutes) card.dataset.readingRoute = '';\n      else card.type = 'button';");
 home = replaceOnce(home, "      card.setAttribute('aria-haspopup', 'dialog');",
@@ -647,10 +710,22 @@ for (const book of books.filter(book => book.theme !== 'tafsir')) {
   if (file.subarray(0, 5).toString() !== '%PDF-') throw new Error('Invalid PDF: ' + book.theme);
   await writeFile(join(filesDir, book.theme + '.pdf'), file);
 }
+const datasetTag = '<script id="dataset" type="application/json">';
+const datasetStart = home.indexOf(datasetTag) + datasetTag.length;
+const datasetEnd = home.indexOf('</script>', datasetStart);
+const catalog = answers.map(item => ({
+  ...item, displayTitle: answerHeading(item),
+  relatedIds: relatedAnswers.get(item.id).map(related => related.id),
+}));
+home = home.slice(0, datasetStart) + json(catalog) + home.slice(datasetEnd);
+
 await Promise.all([
   writeFile(join(out, '_worker.js'), bookWorker(chunkedPdfs, chunkSize)),
   writeFile(join(out, '_routes.json'), JSON.stringify({ version: 1, include: Object.keys(chunkedPdfs), exclude: [] })),
   writeFile(join(out, 'index.html'), home),
+  writeFile(join(out, '_android-reading.html'), answerPage({
+    id: 0, title: '', date: '', body: '',
+  }, true)),
   writeFile(join(out, 'reading-page.css'), style + readerCss),
   writeFile(join(out, 'books.css'), booksCss),
   writeFile(join(out, 'reading-page.js'), readerScript),

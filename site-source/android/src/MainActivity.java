@@ -1,12 +1,20 @@
 package org.ataqa.reader;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.util.AtomicFile;
@@ -31,6 +39,7 @@ import java.io.StringReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -39,6 +48,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
@@ -46,6 +57,7 @@ public final class MainActivity extends Activity {
     private static final String SITE = "https://ataqa.pages.dev";
     private static final String DATA_START = "<script id=\"dataset\" type=\"application/json\">";
     private static final int SAVE_PDF = 4;
+    private static final int MICROPHONE = 5;
     private static final int MAX_CATALOG = 32 * 1024 * 1024;
     private static final String POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'; "
             + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; "
@@ -57,6 +69,12 @@ public final class MainActivity extends Activity {
     private long lastAttempt;
     private byte[] pendingPdf;
     private Runnable unregisterSystemBack;
+    private Map<Long, JSONObject> answerIndex;
+    private JSONObject bundledRelated;
+    private SpeechRecognizer recognizer;
+    private int activeSpeech;
+    private int pendingSpeech;
+    private boolean requestingSpeechPermission;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -81,14 +99,6 @@ public final class MainActivity extends Activity {
                 if (!request.isForMainFrame()) return true;
                 if (!isLocal(url)) {
                     openExternal(url);
-                    return true;
-                }
-                Matcher answer = answerRoute.matcher(url.getPath() == null ? "" : url.getPath());
-                if (answer.matches()) {
-                    Uri.Builder destination = Uri.parse(LOCAL + "/").buildUpon()
-                            .appendQueryParameter("answer", answer.group(1));
-                    if (url.getEncodedFragment() != null) destination.encodedFragment(url.getEncodedFragment());
-                    web.loadUrl(destination.build().toString());
                     return true;
                 }
                 if (isHostedDownload(url.getPath())) {
@@ -136,12 +146,17 @@ public final class MainActivity extends Activity {
         try {
             if ("/".equals(path) || "/index.html".equals(path)) {
                 // تُقدّم واجهة الموقع المضمّنة، مع آخر بيانات مكتملة إن توفرت.
-                InputStream data;
-                try { data = catalog.openRead(); }
-                catch (FileNotFoundException ignored) { data = getAssets().open("answers.json"); }
+                InputStream data = openCatalog();
                 Enumeration<InputStream> parts = Collections.enumeration(Arrays.asList(
                         getAssets().open("index-start.html"), data, getAssets().open("index-end.html")));
                 return response("text/html", new SequenceInputStream(parts));
+            }
+            Matcher answer = answerRoute.matcher(path);
+            if (answer.matches() && answer.group(1).length() <= 16) {
+                byte[] data = readingRecord(Long.parseLong(answer.group(1)));
+                return response("text/html", new SequenceInputStream(Collections.enumeration(Arrays.asList(
+                        getAssets().open("reader-start.html"), new ByteArrayInputStream(data),
+                        getAssets().open("reader-end.html")))));
             }
             String name = path.substring(1);
             if (path.endsWith("/")) name += "index.html";
@@ -157,6 +172,53 @@ public final class MainActivity extends Activity {
         } catch (Exception ignored) {
             return missing();
         }
+    }
+
+    private InputStream openCatalog() throws java.io.IOException {
+        try { return catalog.openRead(); }
+        catch (FileNotFoundException ignored) { return getAssets().open("answers.json"); }
+    }
+
+    // يُفهرَس الملف المحلي مرة واحدة لكل تحديث، وتُضمّن بيانات الجواب المطلوب فقط في القارئ.
+    private synchronized byte[] readingRecord(long id) throws Exception {
+        if (answerIndex == null) {
+            Map<Long, JSONObject> index = new HashMap<>();
+            try (InputStream stream = openCatalog()) {
+                JSONArray records = new JSONArray(new String(readArchive(stream), StandardCharsets.UTF_8));
+                for (int i = 0; i < records.length(); i++) {
+                    JSONObject record = records.getJSONObject(i);
+                    index.put(record.getLong("id"), record);
+                }
+            }
+            answerIndex = index;
+        }
+        JSONObject stored = answerIndex.get(id);
+        if (stored == null) return "{}".getBytes(StandardCharsets.UTF_8);
+        JSONObject record = new JSONObject(stored.toString());
+        JSONArray ids = record.optJSONArray("relatedIds");
+        // قد تكون بيانات التحديث القديمة محفوظة من إصدار سبق إضافة مقترحات القراءة.
+        if (ids == null) {
+            if (bundledRelated == null) {
+                try (InputStream stream = getAssets().open("related-answers.json")) {
+                    bundledRelated = new JSONObject(new String(readArchive(stream), StandardCharsets.UTF_8));
+                }
+            }
+            ids = bundledRelated.optJSONArray(Long.toString(id));
+        }
+        JSONArray related = new JSONArray();
+        for (int i = 0; ids != null && i < Math.min(ids.length(), 3); i++) {
+            JSONObject item = answerIndex.get(ids.optLong(i));
+            if (item == null) continue;
+            related.put(new JSONObject().put("id", item.getLong("id"))
+                    .put("title", item.optString("displayTitle", item.getString("title"))));
+        }
+        record.put("related", related);
+        // تُدرج البيانات في عنصر JSON، لذا نهرب أي محرف قد يبدأ وسم HTML.
+        return record.toString().replace("<", "\\u003c").getBytes(StandardCharsets.UTF_8);
+    }
+
+    private synchronized void invalidateAnswerIndex() {
+        answerIndex = null;
     }
 
     private WebResourceResponse response(String mime, InputStream data) {
@@ -220,6 +282,7 @@ public final class MainActivity extends Activity {
                 try {
                     output.write(bytes);
                     catalog.finishWrite(output);
+                    invalidateAnswerIndex();
                 } catch (Exception error) {
                     catalog.failWrite(output);
                     throw error;
@@ -275,7 +338,160 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    // يبدأ التسجيل من ضغطة المستخدم، وتُعالج الأذونات والنتائج في خيط واجهة أندرويد.
+    private void requestSpeech(int session) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startSpeech(session);
+            return;
+        }
+        pendingSpeech = session;
+        if (!requestingSpeechPermission) {
+            requestingSpeechPermission = true;
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MICROPHONE);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request != MICROPHONE) return;
+        requestingSpeechPermission = false;
+        int session = pendingSpeech;
+        pendingSpeech = 0;
+        if (session == 0) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) startSpeech(session);
+        else voiceEvent(session, "error", "not-allowed");
+    }
+
+    private void startSpeech(int session) {
+        releaseSpeech();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceEvent(session, "error", "service-not-allowed");
+            return;
+        }
+        try {
+            // تُستعمل خدمة النظام وتظهر نتائجها المرحلية في حقل البحث المحلي.
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            activeSpeech = session;
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {
+                    if (activeSpeech == session) voiceEvent(session, "start", "");
+                }
+                @Override public void onPartialResults(Bundle results) {
+                    if (activeSpeech == session) transcript(session, results);
+                }
+                @Override public void onResults(Bundle results) {
+                    if (activeSpeech != session) return;
+                    transcript(session, results);
+                    releaseSpeech();
+                    voiceEvent(session, "end", "");
+                }
+                @Override public void onError(int error) {
+                    if (activeSpeech != session) return;
+                    releaseSpeech();
+                    voiceEvent(session, "error", speechError(error));
+                }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rms) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int type, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-JO")
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+            recognizer.startListening(intent);
+        } catch (RuntimeException error) {
+            releaseSpeech();
+            voiceEvent(session, "error", "service-not-allowed");
+        }
+    }
+
+    private void transcript(int session, Bundle results) {
+        ArrayList<String> choices = results == null ? null
+                : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (choices == null || choices.isEmpty() || choices.get(0) == null) return;
+        String text = choices.get(0);
+        voiceEvent(session, "result", text.substring(0, Math.min(160, text.length())));
+    }
+
+    private String speechError(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "not-allowed";
+            case SpeechRecognizer.ERROR_AUDIO: return "audio-capture";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+            case SpeechRecognizer.ERROR_NO_MATCH: return "no-speech";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "network";
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED: return "language-not-supported";
+            case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE: return "language-unavailable";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "busy";
+            default: return "service-not-allowed";
+        }
+    }
+
+    private void voiceEvent(int session, String type, String value) {
+        if (isFinishing() || isDestroyed() || web.getUrl() == null
+                || !isLocal(Uri.parse(web.getUrl()))) return;
+        JSONObject detail = new JSONObject();
+        try { detail.put("session", session).put("type", type).put("value", value); }
+        catch (org.json.JSONException error) { return; }
+        web.evaluateJavascript("dispatchEvent(new CustomEvent('ataqa:voice', {detail:"
+                + detail.toString() + "}));", null);
+    }
+
+    private void releaseSpeech() {
+        activeSpeech = 0;
+        if (recognizer == null) return;
+        recognizer.destroy();
+        recognizer = null;
+    }
+
+    @Override protected void onPause() {
+        if (activeSpeech != 0) {
+            int session = activeSpeech;
+            releaseSpeech();
+            voiceEvent(session, "end", "");
+        }
+        super.onPause();
+    }
+
     public final class ReaderActions {
+        @JavascriptInterface public void startVoice(int session) {
+            if (session > 0) runOnUiThread(() -> requestSpeech(session));
+        }
+
+        @JavascriptInterface public void stopVoice(int session, boolean discard) {
+            runOnUiThread(() -> {
+                if (pendingSpeech == session) {
+                    pendingSpeech = 0;
+                    voiceEvent(session, "end", "");
+                }
+                if (activeSpeech != session) return;
+                if (discard) releaseSpeech();
+                else recognizer.stopListening();
+            });
+        }
+
+        @JavascriptInterface public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", getPackageName(), null)));
+                } catch (ActivityNotFoundException ignored) {
+                    toast("افتح إعدادات الهاتف ثم أذونات تطبيق أجوبة الأمير.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void copyText(String text) {
+            if (text == null || text.length() > 500_000) throw new IllegalArgumentException();
+            runOnUiThread(() -> getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("أجوبة الأمير", text)));
+        }
+
         @JavascriptInterface public void share(String text) {
             if (text == null || text.length() > 10000) return;
             runOnUiThread(() -> startActivity(Intent.createChooser(
@@ -341,6 +557,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (unregisterSystemBack != null) unregisterSystemBack.run();
+        pendingSpeech = 0;
+        releaseSpeech();
         updates.shutdownNow();
         super.onDestroy();
     }
