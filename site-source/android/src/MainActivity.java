@@ -5,7 +5,10 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.util.JsonReader;
@@ -53,6 +56,7 @@ public final class MainActivity extends Activity {
     private AtomicFile catalog;
     private long lastAttempt;
     private byte[] pendingPdf;
+    private Runnable unregisterSystemBack;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -111,6 +115,9 @@ public final class MainActivity extends Activity {
         });
         setContentView(frame);
         web.loadUrl(LOCAL + "/");
+        if (Build.VERSION.SDK_INT >= 33) {
+            unregisterSystemBack = ModernBack.register(this, this::handleBack);
+        }
     }
 
     private boolean isLocal(Uri url) {
@@ -309,18 +316,31 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void handleBack() {
+        web.evaluateJavascript("!window.dispatchEvent(new Event('ataqa:back', {cancelable: true}))",
+                handled -> {
+                    if (isFinishing() || "true".equals(handled)) return;
+                    if (web.canGoBack()) web.goBack();
+                    else finishAfterTransition();
+                });
+    }
+
     @Override public void onBackPressed() {
-        web.evaluateJavascript("(function () {"
-                + "const reader = document.getElementById('reader');"
-                + "if (!reader || !reader.open) return false;"
-                + "reader.close(); return true; })()", result -> {
-            if ("true".equals(result)) return;
-            if (web.canGoBack()) web.goBack();
-            else super.onBackPressed();
-        });
+        handleBack();
+    }
+
+    // لا تُحمّل الأجهزة الأقدم واجهة زر الرجوع التي أضيفت في Android 13.
+    private static final class ModernBack {
+        static Runnable register(Activity activity, Runnable back) {
+            OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
+            OnBackInvokedCallback callback = back::run;
+            dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
     }
 
     @Override protected void onDestroy() {
+        if (unregisterSystemBack != null) unregisterSystemBack.run();
         updates.shutdownNow();
         super.onDestroy();
     }

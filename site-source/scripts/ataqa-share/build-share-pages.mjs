@@ -285,16 +285,33 @@ menuButton.addEventListener('click', () => {
   menuButton.setAttribute('aria-expanded', 'true');
   closeDrawer.focus({ preventScroll: true });
 });
-closeDrawer.addEventListener('click', () => drawer.close());
-drawer.addEventListener('close', () => {
+function closeReadingDrawer(restoreFocus = true) {
+  if (drawer.open) drawer.close();
   root.classList.remove('browsing');
   menuButton.setAttribute('aria-expanded', 'false');
-  menuButton.focus({ preventScroll: true });
+  if (restoreFocus) menuButton.focus({ preventScroll: true });
+}
+closeDrawer.addEventListener('click', () => closeReadingDrawer());
+drawer.addEventListener('close', () => {
+  if (!drawer.open && root.classList.contains('browsing')) closeReadingDrawer();
+});
+window.addEventListener('ataqa:back', event => {
+  if (!drawer.open) return;
+  closeReadingDrawer();
+  event.preventDefault();
+});
+window.addEventListener('pagehide', () => {
+  if (drawer.open) closeReadingDrawer(false);
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && (drawer.open || root.classList.contains('browsing'))) {
+    closeReadingDrawer(false);
+  }
 });
 let pressedBackdrop = false;
 drawer.addEventListener('pointerdown', event => { pressedBackdrop = event.target === drawer; });
 drawer.addEventListener('click', event => {
-  if (pressedBackdrop && event.target === drawer) drawer.close();
+  if (pressedBackdrop && event.target === drawer) closeReadingDrawer();
   pressedBackdrop = false;
 });
 const readerBody = byId('reader-body');

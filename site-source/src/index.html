@@ -62,7 +62,20 @@
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html { scrollbar-gutter: stable; }
-    html.reading, html.reading body { overflow: hidden; overscroll-behavior: none; }
+    /* ينتفي قفل التمرير فعليًا بمجرد إغلاق آخر نافذة. */
+    @supports selector(html:has(dialog[open])) {
+      html:has(#reader[open], #archive-drawer[open]),
+      html:has(#reader[open], #archive-drawer[open]) body {
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+    }
+    @supports not selector(html:has(dialog[open])) {
+      html.reading, html.reading body, html.browsing, html.browsing body {
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+    }
     body {
       margin: 0;
       background: var(--bg);
@@ -451,7 +464,6 @@
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
     :root { --column: 1176px; }
-    html.browsing, html.browsing body { overflow: hidden; overscroll-behavior: none; }
     .menu-toggle, .drawer-close { display: none; }
     /* توزيع المحتوى بين القائمة الجانبية ومنطقة التصفّح. */
     .page-layout {
@@ -1692,17 +1704,27 @@
       }
     }
 
-    function dismissReader(restoreFocus = true) {
+    function finishReaderClose(restoreFocus) {
       const url = new URL(location.href);
       if (url.searchParams.get('answer') === String(readingAnswer?.id)) {
         url.searchParams.delete('answer');
         if (location.protocol !== 'file:') history.replaceState(history.state, '', url);
       }
       readingAnswer = undefined;
-      reader.close();
       root.classList.remove('reading');
-      if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
+      const target = opener;
+      opener = undefined;
+      if (restoreFocus && target?.isConnected) target.focus({ preventScroll: true });
     }
+
+    function dismissReader(restoreFocus = true) {
+      if (reader.open) reader.close();
+      finishReaderClose(restoreFocus);
+    }
+
+    reader.addEventListener('close', () => {
+      if (!reader.open && readingAnswer) finishReaderClose(true);
+    });
 
     // حجم متن القراءة مستقل عن العنوان، ويُحفظ بين الزيارات.
     const readerFontStorageKey = 'answers-reader-font-size';
@@ -2473,7 +2495,7 @@
     let drawerCloseTimer;
     let drawerDestination;
 
-    function finishDrawerClose() {
+    function finishDrawerClose(restoreFocus = true) {
       clearTimeout(drawerCloseTimer);
       if (drawer.open) drawer.close();
       drawer.classList.remove('is-closing');
@@ -2481,7 +2503,7 @@
       menuButton.setAttribute('aria-expanded', 'false');
       const destination = drawerDestination;
       drawerDestination = undefined;
-      if (mobileLayout.matches) (destination || menuButton).focus({ preventScroll: true });
+      if (restoreFocus && mobileLayout.matches) (destination || menuButton).focus({ preventScroll: true });
     }
 
     function closeDrawer(destination) {
@@ -2512,6 +2534,9 @@
       drawerClose.focus({ preventScroll: true });
     });
     drawerClose.addEventListener('click', () => closeDrawer());
+    drawer.addEventListener('close', () => {
+      if (!drawer.open && root.classList.contains('browsing')) finishDrawerClose();
+    });
     drawer.addEventListener('cancel', event => {
       event.preventDefault();
       closeDrawer();
@@ -2614,6 +2639,23 @@
     for (const control of document.querySelectorAll('[data-home]')) {
       control.addEventListener('click', resetToHome);
     }
+
+    // يستعمل رجوع أندرويد إجراءات الإغلاق نفسها التي تستعملها الواجهة.
+    window.addEventListener('ataqa:back', event => {
+      if (reader.open) dismissReader();
+      else if (drawer.open) finishDrawerClose();
+      else if (archiveContent.hidden) resetToHome(event);
+      else return;
+      event.preventDefault();
+    });
+    window.addEventListener('pagehide', () => {
+      if (drawer.open) finishDrawerClose(false);
+    });
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      if (reader.open || root.classList.contains('reading')) dismissReader(false);
+      if (drawer.open || root.classList.contains('browsing')) finishDrawerClose(false);
+    });
 
     placeSidebar();
     if (location.protocol === 'https:' || location.protocol === 'http:') {
