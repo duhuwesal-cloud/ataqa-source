@@ -1,13 +1,17 @@
 # AtaQA | أرشيف الأجوبة ومكتبة الكتب
 
 - [الموقع المنشور](https://ataqa.pages.dev/)
-- [تنزيل المصدر الكامل الجاهز للبناء](https://ataqa-source.pages.dev/AtaQA-source.zip)
+- [تصفّح الشيفرة والبيانات](./site-source)
+- [إصدار GitHub المراجع v1.0.0](https://github.com/duhuwesal-cloud/ataqa-source/releases/tag/v1.0.0)
+- [تنزيل الحزمة v1.0.0](https://ataqa-source.pages.dev/AtaQA-source.zip)
 
 تتضمن الحزمة الكود المشروح بالعربية، وبيانات الأجوبة، وملفات الكتب، وتعليمات النشر. تحتوي على 975 صفحة جواب وخمس صفحات كتب تُولّد عند البناء.
 
-## البناء بعد فك الحزمة
+## البناء من المستودع أو الحزمة
 
 يتطلب Node.js 22 أو أحدث.
+
+عند العمل من GitHub، ادخل إلى مجلد `site-source` أولًا. عند العمل من الحزمة، شغّل الأوامر من المجلد الذي يحتوي على `package.json`.
 
 ```sh
 npm run build
