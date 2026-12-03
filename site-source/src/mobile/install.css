@@ -1,0 +1,33 @@
+@font-face {
+  font-family: 'Tajawal';
+  src: url('/mobile/tajawal-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Tajawal';
+  src: url('/mobile/tajawal-bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-display: swap;
+}
+.mobile-options {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+}
+.mobile-options[hidden], .mobile-options [hidden] { display: none; }
+.mobile-options .mobile-status {
+  margin: 0;
+  padding-inline: 8px;
+  color: var(--muted, inherit);
+  font-size: .9rem;
+}
+.mobile-status:empty { display: none; }
+.mobile-refresh {
+  position: fixed;
+  z-index: 30;
+  inset-inline: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  background: var(--card);
+  border-color: var(--accent);
+}

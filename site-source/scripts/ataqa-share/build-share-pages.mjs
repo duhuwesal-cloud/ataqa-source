@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRelatedAnswers } from './related-answers.mjs';
@@ -6,6 +6,7 @@ import { books, bookReaderMarkup, bookTitle, booksCss, booksMarkup, booksTitle }
 import { bookWorker } from './book-serving.mjs';
 
 const assets = dirname(fileURLToPath(import.meta.url));
+const project = fileURLToPath(new URL('../../', import.meta.url));
 const [input = 'index.html', target = 'dist', bookFiles] = process.argv.slice(2);
 const source = resolve(input);
 const out = resolve(target);
@@ -41,6 +42,11 @@ function metadata(title, path) {
   const url = origin + path;
   const cover = origin + '/share-header.png';
   return `<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/mobile/icon-192.png">
+  <meta name="theme-color" content="#f5efdf">
+  <link rel="stylesheet" href="/mobile/install.css">
+  <script type="module" src="/mobile/install.js"></script>
   <link rel="canonical" href="${url}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ar_AR">
@@ -63,6 +69,13 @@ const mainScript = raw.slice(raw.indexOf("    'use strict';"));
 const fontLink = raw.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+">/)?.[0];
 if (!fontLink || !Array.isArray(answers) || !answers.length) throw new Error('Invalid archive.');
 const answerHeading = answer => answer.title.replace(prefix, '').trim();
+const downloadableApk = (await readdir(join(project, 'assets'))).includes('AtaQA.apk');
+const mobileOptions = `<div class="mobile-options" data-mobile-options>
+  <button type="button" class="side-button" data-install-web>تثبيت تطبيق الويب</button>
+  <button type="button" class="side-button" data-save-offline>حفظ الأجوبة للقراءة بدون إنترنت</button>
+  ${downloadableApk ? '<a class="side-button" href="/downloads/AtaQA.apk" download>تنزيل تطبيق أندرويد APK</a>' : ''}
+  <p class="mobile-status" role="status" data-mobile-status></p>
+</div>`;
 const relatedAnswers = buildRelatedAnswers(answers, answerHeading);
 
 const symbols = part('<svg xmlns="http://www.w3.org/2000/svg" hidden', '<!-- رابط العنوان')
@@ -91,6 +104,7 @@ const routeNav = (part('<nav class="archive-nav"', '</nav>') + '</nav>')
   .replace(/<button class="side-button"[^>]*\bdata-category="([a-z]+)"[^>]*>([\s\S]*?)<\/button>/gu,
     (_, category, body) => '<a class="side-button" href="' + (category === 'all' ? '/' : '/?category=' + category) + '">' + body + '</a>')
   .replace('<details class="years" open>', '<details class="years">')
+  .replace('<!-- خيارات التثبيت والقراءة دون اتصال -->', mobileOptions)
   .replace('aria-labelledby="years-heading"></div>', () => 'aria-labelledby="years-heading">' + years + '</div>')
   .replace('id="download-archive" download="index.html" hidden', 'id="download-archive" href="/" download="index.html"')
   .replace('href="./Ajwibat-Al-Amir.pdf"', 'href="/Ajwibat-Al-Amir.pdf"')
@@ -396,7 +410,9 @@ findBox.addEventListener('keydown', event => {
 `;
 
 const homeNavigation = `
-    const webRoutes = location.protocol === 'https:' || location.protocol === 'http:';
+    const nativeArchive = location.hostname === 'appassets.androidplatform.net';
+    const localReader = nativeArchive || new URLSearchParams(location.search).has('offline');
+    const webRoutes = !localReader && (location.protocol === 'https:' || location.protocol === 'http:');
     function readingRoute(entry, match, start, end) {
       const path = '/answer/' + entry.answer.id + '/';
       if (match && start == null) {
@@ -476,6 +492,7 @@ home = replaceOnce(home, '    const dateOrder = (a, b) => a.entry.answer.date.lo
       return b.tier - a.tier || b.score - a.score ||
         (sort.value === 'oldest' ? dateOrder(a, b) : dateOrder(b, a));
     }`);
+home = replaceOnce(home, '<!-- خيارات التثبيت والقراءة دون اتصال -->', mobileOptions);
 home = replaceOnce(home, '<details class="years" open>', '<details class="years">');
 home = replaceOnce(home, "byId('years-heading').parentElement.open = true;",
   "byId('years-heading').parentElement.open = false;");
@@ -532,7 +549,7 @@ home = replaceOnce(home, "    bioNav.addEventListener('click', () => {",
       event.preventDefault();`);
 home = replaceOnce(home, '    render();\n    warmSearchText();',
   `    render();
-    if (webRoutes) {
+    if (webRoutes || localReader) {
       const view = history.state?.archiveView;
       if (view) restoreListView(view);
       else {
@@ -546,8 +563,31 @@ home = replaceOnce(home, '    render();\n    warmSearchText();',
       }
     }
     warmSearchText();`);
+home = replaceOnce(home, '        openReader(entry, trigger || query);',
+  `        const passage = /^#p=(\\d+)\\.(\\d+)$/u.exec(location.hash);
+        const leading = entry.answer.answerOffset == null ? (entry.answer.body.match(/^\\r?\\n/u)?.[0].length ?? 0) : 0;
+        const start = passage && Math.max(0, Number(passage[1]) - leading);
+        const end = passage && Math.max(0, Number(passage[2]) - leading);
+        openReader(entry, trigger || query, undefined, undefined, start, end);`);
 
 await mkdir(out, { recursive: true });
+// الملفات الصغيرة المشتركة مع نسخة أندرويد؛ بيانات الأجوبة تبقى مضمّنة في الصفحة.
+const mobileSource = join(project, 'src', 'mobile');
+const mobileOut = join(out, 'mobile');
+await mkdir(mobileOut, { recursive: true });
+await Promise.all([
+  ...['install.js', 'install.css', 'icon-192.png', 'icon-512.png'].map(name =>
+    copyFile(join(mobileSource, name), join(mobileOut, name))),
+  copyFile(join(mobileSource, 'manifest.webmanifest'), join(out, 'manifest.webmanifest')),
+  copyFile(join(mobileSource, 'offline-worker.js'), join(out, 'offline-worker.js')),
+  copyFile(join(project, 'scripts', 'answer-updates', 'Tajawal-Regular.ttf'), join(mobileOut, 'tajawal-regular.ttf')),
+  copyFile(join(project, 'scripts', 'answer-updates', 'Tajawal-Bold.ttf'), join(mobileOut, 'tajawal-bold.ttf')),
+]);
+if (downloadableApk) {
+  await mkdir(join(out, 'downloads'), { recursive: true });
+  await copyFile(join(project, 'assets', 'AtaQA.apk'), join(out, 'downloads', 'AtaQA.apk'));
+  await writeFile(join(out, '_headers'), '/downloads/AtaQA.apk\n  Content-Type: application/vnd.android.package-archive\n  Cache-Control: no-cache\n');
+}
 const pdfFiles = resolve(bookFiles ?? join(assets, 'book-pdfs'));
 const chunkSize = 16 * 1024 * 1024;
 const pagesAssetLimit = 25 * 1024 * 1024;
