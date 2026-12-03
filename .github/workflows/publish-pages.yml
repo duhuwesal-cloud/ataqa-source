@@ -1,0 +1,84 @@
+name: نشر AtaQA على Cloudflare Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site-source/**'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: النشر على الموقع العام بعد نجاح التحقق
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ataqa-pages-production
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: بناء الموقع والتحقق من ملفاته
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site-source
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: إنتاج الموقع الكامل وفحص المخرجات
+        env:
+          ATAQA_SITE_URL: https://ataqa.pages.dev
+        run: |
+          npm run build
+          npm run verify
+      # يبقى اعتماد Cloudflare خارج مهمة البناء التي تشغّل شيفرة الموقع.
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' || inputs.publish
+        with:
+          name: ataqa-pages
+          path: site-source/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: نشر النسخة التي اجتازت التحقق
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: ataqa-production
+      url: https://ataqa.pages.dev
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: ataqa-pages
+          path: dist
+      - name: رفع ملفات الموقع إلى مشروع AtaQA الحالي
+        env:
+          CLOUDFLARE_ACCOUNT_ID: 5df40158b94a4562fd10803010be6e38
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ATAQA_PAGES_TOKEN }}
+        shell: bash
+        run: |
+          # نرفع الملفات الجاهزة فقط إلى المشروع الحالي، مع تسجيل رقم التعديل.
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo '::error::أضف ATAQA_PAGES_TOKEN إلى بيئة ataqa-production في GitHub.'
+            exit 1
+          fi
+          npx --yes wrangler@4.170.0 pages deploy dist \
+            --project-name=ataqa --branch=main --commit-hash="$GITHUB_SHA"
+      - name: اختبار فتح الصفحة الرئيسية على الرابط العام
+        run: curl --fail --silent --show-error --retry 4 --max-time 20 --output /dev/null https://ataqa.pages.dev/
