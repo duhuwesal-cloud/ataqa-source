@@ -122,16 +122,12 @@ const readerMarkup = part('<article class="reader">', '</article>', raw.slice(re
 const fontControls = part('<div class="reader-font-controls"', '</div>', readerMarkup) + '</div>';
 const readerTools = `
 <div class="route-font-tools">
-  <div class="route-reader-primary-actions">
-    <button class="icon-button route-find-toggle" id="route-find-toggle" type="button" aria-controls="route-find" aria-expanded="false">
-      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span>بحث في الجواب</span>
-    </button>
-  </div>
-  <div class="route-reading-actions">
-    ${fontControls}
-    <a class="icon-button" id="route-home" href="/" aria-label="العودة للرئيسية" title="العودة للرئيسية"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg></a>
-    ${themeControl}
-  </div>
+  <button class="icon-button route-find-toggle" id="route-find-toggle" type="button" aria-controls="route-find" aria-expanded="false">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span>بحث في الجواب</span>
+  </button>
+  ${fontControls}
+  <a class="icon-button" id="route-home" href="/" aria-label="العودة للرئيسية" title="العودة للرئيسية"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg></a>
+  ${themeControl}
 </div>
 <form class="route-find route-search-box" id="route-find" role="search" aria-label="البحث داخل نص الجواب" hidden>
   <input id="route-find-query" type="search" placeholder="ابحث داخل هذا الجواب" aria-label="ابحث داخل هذا الجواب" enterkeyhint="search" maxlength="160">
@@ -155,13 +151,21 @@ const readerCss = `
     .route-content { width: min(calc(100% - 24px), 820px); margin-inline: auto; padding-block: calc(var(--header) + env(safe-area-inset-top) + 18px) calc(36px + env(safe-area-inset-bottom)); }
     .route-content .reader { max-height: none; border-radius: 15px; background: var(--card); overflow: clip; }
     .route-content .reader-body { overflow: visible; }
-    .route-content .route-font-tools { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 22px 0; }
-    .route-reading-actions { display: flex; align-items: center; gap: 4px; }
-    .route-content .route-font-tools .icon-button { flex: 0 0 auto; }
-    .route-reading-actions .icon-button, .route-reading-actions #theme-button {
-      width: clamp(32px, 9vw, 42px); height: 40px; border: 1px solid var(--line); background: var(--tint); color: var(--accent); text-decoration: none;
+    .route-content .route-font-tools {
+      --route-tool-size: clamp(34px, 10vw, 42px);
+      display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, var(--route-tool-size));
+      align-items: center; gap: 4px; padding: 8px 22px 0;
     }
-    .route-font-tools .route-find-toggle { display: inline-flex; width: auto; gap: 5px; padding-inline: 7px; align-items: center;
+    .route-content .route-font-tools.has-answer-save {
+      grid-template-columns: minmax(0, 1fr) repeat(5, var(--route-tool-size));
+    }
+    .route-content .route-font-tools .reader-font-controls { display: contents; }
+    .route-content .route-font-tools .icon-button {
+      box-sizing: border-box; width: var(--route-tool-size); height: var(--route-tool-size);
+      min-width: 0; margin: 0; border: 1px solid var(--line); background: var(--tint);
+      color: var(--accent); text-decoration: none;
+    }
+    .route-font-tools .route-find-toggle { display: inline-flex; width: 100%; gap: 5px; padding-inline: 7px; align-items: center; justify-content: center;
       color: var(--accent); background: var(--tint); border: 1px solid var(--line); white-space: nowrap; font-size: .82rem; font-weight: 700; }
     .reading-route .topbar { z-index: 3; }
     .route-global-toggle { grid-area: 1 / 3; justify-self: end; width: 39px; height: 40px; border: 1px solid var(--menu-outline); background: var(--tint); color: var(--accent); }
@@ -178,7 +182,15 @@ const readerCss = `
     .route-content .reader:has(.route-find:not([hidden])) .reader-hit {
       scroll-margin-top: calc(var(--header) + env(safe-area-inset-top) + 64px);
     }
-    .route-content .reader-foot { position: sticky; bottom: 0; z-index: 1; }
+    .route-content .reader-foot {
+      position: sticky; bottom: 0; z-index: 1;
+      transition: transform 180ms ease, opacity 150ms ease;
+      will-change: transform, opacity;
+    }
+    .route-content .reader-foot.reader-foot-hidden {
+      opacity: 0; pointer-events: none;
+      transform: translateY(calc(100% + env(safe-area-inset-bottom) + 10px));
+    }
     .route-content .reader-hit { scroll-margin-top: calc(var(--header) + env(safe-area-inset-top) + 20px); }
     .route-content .reader-foot [hidden] { display: none; }
     .reading-route [hidden] { display: none; }
@@ -195,6 +207,7 @@ const readerCss = `
     @keyframes passage-focus { from { box-shadow: 0 0 0 5px var(--line); } }
     @media (prefers-reduced-motion: reduce) {
       .reading-route #archive-drawer[open] { animation: none; }
+      .route-content .reader-foot { transition: none; }
     }
     .route-content .bio-page { margin: 0; max-width: none; }
     .reading-route #menu-button, .reading-route #drawer-close { display: inline-grid; }
@@ -219,7 +232,7 @@ const readerCss = `
       .route-find { margin-inline: 16px; }
     }
     @media (max-width: 370px) {
-      .route-content .route-font-tools { padding-inline: 8px; }
+      .route-content .route-font-tools { --route-tool-size: clamp(33px, 10.5vw, 38px); padding-inline: 8px; }
       .route-font-tools .route-find-toggle { font-size: .72rem; padding-inline: 5px; }
     }
 `;
@@ -494,6 +507,54 @@ findBox.addEventListener('keydown', event => {
     selectMatch(selected + (event.shiftKey ? -1 : 1));
   }
 });
+
+// يختفي شريط إجراءات الجواب مع النزول، ويعود مع الصعود دون اهتزاز عند الحركات القصيرة.
+const readerFoot = document.querySelector('.route-content .reader-foot');
+if (readerFoot) {
+  let lastScroll = Math.max(0, window.scrollY);
+  let direction = 0;
+  let travelled = 0;
+  let frame = 0;
+  const showReaderFoot = () => {
+    readerFoot.classList.remove('reader-foot-hidden');
+    readerFoot.removeAttribute('aria-hidden');
+    readerFoot.inert = false;
+  };
+  const hideReaderFoot = () => {
+    if (readerFoot.contains(document.activeElement)) return;
+    readerFoot.classList.add('reader-foot-hidden');
+    readerFoot.setAttribute('aria-hidden', 'true');
+    readerFoot.inert = true;
+  };
+  const updateReaderFoot = () => {
+    frame = 0;
+    const current = Math.max(0, window.scrollY);
+    const maximum = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const delta = current - lastScroll;
+    const nextDirection = Math.sign(delta);
+    if (nextDirection && nextDirection !== direction) {
+      direction = nextDirection;
+      travelled = 0;
+    }
+    travelled += Math.abs(delta);
+    if (current <= 72 || maximum - current <= 28) {
+      showReaderFoot();
+      travelled = 0;
+    } else if (direction > 0 && travelled >= 18) {
+      hideReaderFoot();
+      travelled = 0;
+    } else if (direction < 0 && travelled >= 10) {
+      showReaderFoot();
+      travelled = 0;
+    }
+    lastScroll = current;
+  };
+  window.addEventListener('scroll', () => {
+    if (!frame) frame = requestAnimationFrame(updateReaderFoot);
+  }, { passive: true });
+  window.addEventListener('pageshow', showReaderFoot);
+  readerFoot.addEventListener('focusin', showReaderFoot);
+}
 }
 `;
 
