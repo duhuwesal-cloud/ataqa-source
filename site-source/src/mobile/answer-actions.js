@@ -270,6 +270,7 @@ if (android) {
       );
       if (answer.id) {
         const find = document.querySelector(".route-find-toggle");
+        find?.parentElement?.classList.add("has-answer-save");
         find?.insertAdjacentElement("afterend", star(answer.id));
       }
     } catch {}

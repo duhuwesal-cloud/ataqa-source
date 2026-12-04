@@ -18,11 +18,17 @@ assert.ok(android.includes('id="route-find-toggle"'));
 assert.ok(android.includes('id="reading-data" type="application/json">{"androidTemplate":true}'));
 const answerActions = await read('dist/mobile/answer-actions.js');
 const mobileCss = await read('dist/mobile/install.css');
+const readingPage = await read('dist/reading-page.js');
+const readingCss = await read('dist/reading-page.css');
 // الحفظ له نجمة ظاهرة واحدة، ولا يُكرّر داخل قائمة النقاط الثلاث.
 assert.ok(answerActions.includes('class="answer-save-icon"'));
 assert.ok(!answerActions.includes('data.saveMenuId'));
 assert.ok(!answerActions.includes('data-save-menu-id'));
-assert.ok(mobileCss.includes('.route-reader-primary-actions > .answer-save'));
+assert.ok(mobileCss.includes('.route-font-tools > .answer-save'));
+assert.ok(readingPage.includes("reader-foot-hidden"));
+assert.ok(readingPage.includes("travelled >= 18"));
+assert.match(readingCss, /\.route-font-tools\.has-answer-save[\s\S]*?repeat\(5,/u);
+assert.ok(answerActions.includes('classList.add("has-answer-save")'));
 const ids = new Set(source.map(answer => answer.id));
 assert.equal(ids.size, source.length);
 const folders = await readdir(fileURLToPath(new URL('../dist/answer/', import.meta.url)));
@@ -33,7 +39,6 @@ for (const { id } of source) {
   const html = await read('dist/answer/' + id + '/index.html');
   assert.match(html, /id="reader-body"/u);
   assert.match(html, /property="og:title"/u);
-  assert.match(html, /class="route-reader-primary-actions"/u);
   const related = html.match(/<section class="related-answers".*?<\/section>/u)?.[0] ?? '';
   const targets = [...related.matchAll(/href="\/answer\/(\d+)\/"/gu)].map(match => Number(match[1]));
   assert.ok(targets.length <= 3 && new Set(targets).size === targets.length);

@@ -103,23 +103,28 @@ button, select, summary, a[href], [role="button"] {
 
 .answer-action-card { position: relative; }
 .answer-action-card .card { padding-inline-end: 96px; }
-.answer-card-actions { display:flex; gap:0; align-items:center; }
+.answer-card-actions { display:flex; gap:0; align-items:flex-start; }
 .answer-action-card > .answer-card-actions { position:absolute; inset-inline-end:10px; top:12px; }
 .answer-menu { position:relative; }
-.answer-menu summary { list-style:none; cursor:pointer; font-size:25px; width:38px; height:38px; line-height:38px; text-align:center; border-radius:10px; }
+.answer-menu summary { display:grid; place-items:center; box-sizing:border-box; list-style:none; cursor:pointer; font-size:25px; width:38px; height:38px; line-height:1; text-align:center; border-radius:10px; }
 .answer-menu summary::-webkit-details-marker { display:none; }
 .answer-menu-items { position:absolute; inset-inline-end:0; top:44px; z-index:20; min-width:190px; padding:6px; border:1px solid var(--line,#ddd); border-radius:12px; background:var(--card,#fff); color:var(--text,#222); box-shadow:0 6px 24px #0002; }
 .answer-menu-items button { display:block; width:100%; padding:12px; text-align:start; border:0; border-radius:8px; color:inherit; background:transparent; font:inherit; cursor:pointer; }
 .answer-menu-items button:hover,.answer-menu-items button:focus-visible { background:var(--tint,#eee); }
 .answer-save {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
   width: 36px;
   height: 38px;
+  margin: 0;
   padding: 7px;
   color: var(--accent);
   background: transparent;
   border-color: transparent;
 }
 .answer-save-icon {
+  display: block;
   width: 22px;
   height: 22px;
   fill: transparent;
@@ -130,8 +135,7 @@ button, select, summary, a[href], [role="button"] {
   transition: fill 150ms ease, transform 150ms ease;
 }
 .answer-save.is-saved .answer-save-icon { fill: currentColor; transform: scale(.96); }
-.route-reader-primary-actions { display:flex; align-items:center; gap:2px; }
-.route-reader-primary-actions > .answer-save {
+.route-font-tools > .answer-save {
   flex: 0 0 auto;
   border: 1px solid var(--line);
   background: var(--tint);
