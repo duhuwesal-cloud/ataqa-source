@@ -41,9 +41,9 @@ function metadata(title, path) {
   const name = escape(title);
   const url = origin + path;
   const cover = origin + '/share-header.png';
-  return `<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+  return `<link rel="icon" type="image/png" sizes="128x128" href="/favicon.png?v=1.3.5">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/mobile/icon-192.png">
+  <link rel="apple-touch-icon" href="/mobile/icon-192.png?v=1.3.5">
   <meta name="theme-color" content="#f5efdf">
   <link rel="preload" href="/mobile/amiri-bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/mobile/install.css">
