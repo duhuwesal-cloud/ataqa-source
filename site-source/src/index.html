@@ -1515,6 +1515,7 @@
         firstCard ??= item.firstElementChild;
       }
       list.append(fragment);
+      window.dispatchEvent(new Event("ataqa:cards-rendered"));
       renderedCount = end;
       moreAnswers.hidden = end === visibleResults.length;
       return firstCard;
@@ -2876,6 +2877,7 @@
       return pdfFromImages(images, paper.width, paper.height);
     }
 
+    window.ataqaGenerateAnswerPdf = generateAnswerPdf;
     pdfButton.addEventListener('click', async () => {
       const answer = readingAnswer;
       if (!answer || pdfButton.disabled) return;
