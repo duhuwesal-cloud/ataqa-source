@@ -67,11 +67,23 @@ window.addEventListener("ataqa:saved-changed", () => {
   document.querySelectorAll("[data-saved-id]").forEach(updateStar);
 });
 const actions = [
-  ["copy-answer-link", "🔗 نسخ الرابط"],
-  ["share-answer-link", "↗️ مشاركة الرابط"],
-  ["copy-answer-text", "📋 نسخ النص كاملًا"],
-  ["download-answer-pdf", "📄 تنزيل PDF"],
+  ["copy-answer-link", "i-link", "نسخ الرابط"],
+  ["share-answer-link", "i-share", "مشاركة الرابط"],
+  ["copy-answer-text", "i-copy-text", "نسخ النص كاملًا"],
+  ["download-answer-pdf", "i-pdf-download", "تنزيل PDF"],
 ];
+
+function actionLabel(icon, text) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("answer-menu-icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#" + icon);
+  svg.append(use);
+  const label = document.createElement("span");
+  label.textContent = text;
+  return [svg, label];
+}
 
 // تُقرأ البيانات المضمّنة أولًا؛ صفحات الأجوبة المحلية تعمل أيضًا دون شبكة في APK.
 const answerCache = new Map();
@@ -204,10 +216,10 @@ function controls(id, run) {
   summary.setAttribute("aria-label", "خيارات الجواب");
   const items = document.createElement("div");
   items.className = "answer-menu-items";
-  for (const [action, label] of actions) {
+  for (const [action, icon, label] of actions) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = label;
+    b.append(...actionLabel(icon, label));
     b.onclick = () => {
       menu.open = false;
       run(action);
