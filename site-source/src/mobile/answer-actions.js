@@ -193,6 +193,7 @@ async function perform(id, action) {
     if (action === "download-answer-pdf") downloading = false;
   }
 }
+
 function controls(id, run) {
   const bar = document.createElement("div");
   bar.className = "answer-card-actions";
