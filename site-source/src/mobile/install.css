@@ -103,15 +103,40 @@ button, select, summary, a[href], [role="button"] {
 
 .answer-action-card { position: relative; }
 .answer-action-card .card { padding-inline-end: 96px; }
-.answer-card-actions { display:flex; gap:4px; align-items:start; }
+.answer-card-actions { display:flex; gap:0; align-items:center; }
 .answer-action-card > .answer-card-actions { position:absolute; inset-inline-end:10px; top:12px; }
 .answer-menu { position:relative; }
-.answer-menu summary { list-style:none; cursor:pointer; font-size:26px; width:40px; height:40px; text-align:center; border-radius:10px; }
+.answer-menu summary { list-style:none; cursor:pointer; font-size:25px; width:38px; height:38px; line-height:38px; text-align:center; border-radius:10px; }
 .answer-menu summary::-webkit-details-marker { display:none; }
 .answer-menu-items { position:absolute; inset-inline-end:0; top:44px; z-index:20; min-width:190px; padding:6px; border:1px solid var(--line,#ddd); border-radius:12px; background:var(--card,#fff); color:var(--text,#222); box-shadow:0 6px 24px #0002; }
 .answer-menu-items button { display:block; width:100%; padding:12px; text-align:start; border:0; border-radius:8px; color:inherit; background:transparent; font:inherit; cursor:pointer; }
 .answer-menu-items button:hover,.answer-menu-items button:focus-visible { background:var(--tint,#eee); }
-.answer-save { color:var(--accent); font-size:25px; }
+.answer-save {
+  width: 36px;
+  height: 38px;
+  padding: 7px;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+}
+.answer-save-icon {
+  width: 22px;
+  height: 22px;
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill 150ms ease, transform 150ms ease;
+}
+.answer-save.is-saved .answer-save-icon { fill: currentColor; transform: scale(.96); }
+.route-reader-primary-actions { display:flex; align-items:center; gap:2px; }
+.route-reader-primary-actions > .answer-save {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--tint);
+  border-radius: 10px;
+}
 .answer-action-notice { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:100; background:#263b30; color:white; border-radius:12px; padding:12px 20px; max-width:90vw; }
 .answer-action-notice button { margin-inline-start:16px; color:white; background:transparent; border:1px solid white; border-radius:5px; padding:5px 12px; }
 .related-answers li { display:flex; align-items:center; justify-content:space-between; gap:8px; }
