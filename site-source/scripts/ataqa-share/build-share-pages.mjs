@@ -153,20 +153,24 @@ const readerCss = `
     .route-content .reader-body { overflow: visible; }
     .route-content .route-font-tools {
       --route-tool-size: clamp(34px, 10vw, 42px);
-      display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, var(--route-tool-size));
-      align-items: center; gap: 4px; padding: 8px 22px 0;
+      display: flex; direction: rtl; align-items: center; gap: 4px; padding: 8px 22px 0;
     }
-    .route-content .route-font-tools.has-answer-save {
-      grid-template-columns: minmax(0, 1fr) repeat(5, var(--route-tool-size));
+    /* نبقي زري الخط مجموعة مستقلة حتى لا يغيّر اتجاه RTL ترتيب أدوات القارئ. */
+    .route-content .route-font-tools .reader-font-controls {
+      display: flex; direction: rtl; flex: 0 0 auto; align-items: center; gap: 4px;
     }
-    .route-content .route-font-tools .reader-font-controls { display: contents; }
     .route-content .route-font-tools .icon-button {
       box-sizing: border-box; width: var(--route-tool-size); height: var(--route-tool-size);
-      min-width: 0; margin: 0; border: 1px solid var(--line); background: var(--tint);
+      min-width: 0; flex: 0 0 var(--route-tool-size); margin: 0; border: 1px solid var(--line); background: var(--tint);
       color: var(--accent); text-decoration: none;
     }
-    .route-font-tools .route-find-toggle { display: inline-flex; width: 100%; gap: 5px; padding-inline: 7px; align-items: center; justify-content: center;
-      color: var(--accent); background: var(--tint); border: 1px solid var(--line); white-space: nowrap; font-size: .82rem; font-weight: 700; }
+    .route-content .route-font-tools .route-find-toggle {
+      display: inline-flex; flex: 1 1 116px; width: auto; min-width: 0; gap: 5px; padding-inline: 7px;
+      align-items: center; justify-content: center; overflow: hidden; color: var(--accent);
+      background: var(--tint); border: 1px solid var(--line); white-space: nowrap;
+      font-size: clamp(.72rem, 3vw, .82rem); font-weight: 700;
+    }
+    .route-content .route-font-tools .route-find-toggle span { min-width: 0; white-space: nowrap; }
     .reading-route .topbar { z-index: 3; }
     .route-global-toggle { grid-area: 1 / 3; justify-self: end; width: 39px; height: 40px; border: 1px solid var(--menu-outline); background: var(--tint); color: var(--accent); }
     .route-search-box { display: flex; align-items: center; gap: 5px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -233,7 +237,8 @@ const readerCss = `
     }
     @media (max-width: 370px) {
       .route-content .route-font-tools { --route-tool-size: clamp(33px, 10.5vw, 38px); padding-inline: 8px; }
-      .route-font-tools .route-find-toggle { font-size: .72rem; padding-inline: 5px; }
+      .route-content .route-font-tools .route-find-toggle { flex-basis: 112px; font-size: .7rem; gap: 3px; padding-inline: 4px; }
+      .route-content .route-font-tools .route-find-toggle .icon { width: 19px; height: 19px; }
     }
 `;
 
