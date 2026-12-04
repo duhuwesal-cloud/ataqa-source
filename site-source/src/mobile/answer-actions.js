@@ -49,24 +49,22 @@ function star(id) {
   b.type = "button";
   b.className = "icon-button answer-save";
   b.dataset.savedId = id;
+  b.innerHTML = `<svg class="answer-save-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="m12 3.7 2.54 5.14 5.67.82-4.1 4 0.97 5.65L12 16.64l-5.08 2.67.97-5.65-4.1-4 5.67-.82L12 3.7Z"/>
+  </svg>`;
   b.onclick = () => save(id, Object.hasOwn(saved(), id) ? null : Date.now());
   updateStar(b);
   return b;
 }
 function updateStar(b) {
   const yes = Object.hasOwn(saved(), b.dataset.savedId);
-  if (b.textContent !== (yes ? "★" : "☆")) b.textContent = yes ? "★" : "☆";
+  b.classList.toggle("is-saved", yes);
   b.setAttribute("aria-pressed", String(yes));
   b.title = yes ? "إزالة من الأجوبة المحفوظة" : "حفظ الجواب";
   b.setAttribute("aria-label", b.title);
 }
 window.addEventListener("ataqa:saved-changed", () => {
   document.querySelectorAll("[data-saved-id]").forEach(updateStar);
-  document.querySelectorAll("[data-save-menu-id]").forEach((button) => {
-    button.textContent = Object.hasOwn(saved(), button.dataset.saveMenuId)
-      ? "★ إزالة من الأجوبة المحفوظة"
-      : "☆ إضافة إلى الأجوبة المحفوظة";
-  });
 });
 const actions = [
   ["copy-answer-link", "🔗 نسخ الرابط"],
@@ -216,19 +214,7 @@ function controls(id, run) {
     };
     items.append(b);
   }
-  if (android) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.saveMenuId = id;
-    button.textContent = Object.hasOwn(saved(), id)
-      ? "★ إزالة من الأجوبة المحفوظة"
-      : "☆ إضافة إلى الأجوبة المحفوظة";
-    button.onclick = () => {
-      menu.open = false;
-      save(id, Object.hasOwn(saved(), id) ? null : Date.now());
-    };
-    items.prepend(button);
-  }
+  // النجمة الظاهرة هي مدخل الحفظ الوحيد؛ لا نكرر الإجراء داخل قائمة الخيارات.
   menu.append(summary, items);
   menu.addEventListener("toggle", () => {
     if (menu.open)
@@ -275,15 +261,17 @@ if (android) {
         typeof readingAnswer !== "undefined" ? readingAnswer?.id : null;
       const tools = reader.querySelector(".reader-tools");
       tools?.querySelector(".answer-save")?.remove();
-      if (id) tools?.prepend(star(id));
+      if (id) tools?.append(star(id));
     }).observe(reader, { attributes: true, attributeFilter: ["open"] });
   } else {
     try {
       const answer = JSON.parse(
         document.getElementById("reading-data")?.textContent || "{}",
       );
-      if (answer.id)
-        document.querySelector(".reader-head")?.append(star(answer.id));
+      if (answer.id) {
+        const find = document.querySelector(".route-find-toggle");
+        find?.insertAdjacentElement("afterend", star(answer.id));
+      }
     } catch {}
   }
   if (new URLSearchParams(location.search).has("saved")) {

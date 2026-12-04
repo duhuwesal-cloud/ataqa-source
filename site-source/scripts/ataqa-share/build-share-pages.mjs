@@ -122,9 +122,11 @@ const readerMarkup = part('<article class="reader">', '</article>', raw.slice(re
 const fontControls = part('<div class="reader-font-controls"', '</div>', readerMarkup) + '</div>';
 const readerTools = `
 <div class="route-font-tools">
-  <button class="icon-button route-find-toggle" id="route-find-toggle" type="button" aria-controls="route-find" aria-expanded="false">
-    <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span>بحث في الجواب</span>
-  </button>
+  <div class="route-reader-primary-actions">
+    <button class="icon-button route-find-toggle" id="route-find-toggle" type="button" aria-controls="route-find" aria-expanded="false">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span>بحث في الجواب</span>
+    </button>
+  </div>
   <div class="route-reading-actions">
     ${fontControls}
     <a class="icon-button" id="route-home" href="/" aria-label="العودة للرئيسية" title="العودة للرئيسية"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg></a>
